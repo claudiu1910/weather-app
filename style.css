@@ -245,8 +245,8 @@ main {
 }
 
 body[data-time="day"]:not([data-scene="storm"]) .hours {
-  --cloud: #c2d0e4;
-  --cloud-back: #7f93b1;
+  --cloud: #9db0ce;
+  --cloud-back: #66799a;
 }
 
 .hours strong {

@@ -153,13 +153,13 @@ function readSun(forecast) {
   return { phase, arc };
 }
 
-function setSky(scene, phase, arc, wind) {
+function setSky(scene, phase, arc, wind, place) {
   // Only open skies turn orange at sunrise and sunset.
   const golden = phase === "dawn" || phase === "dusk";
   if (golden && !["clear", "partly", "cloudy"].includes(scene)) phase = arc > 0 && arc < 1 ? "day" : "night";
 
   Object.assign(document.body.dataset, { scene, time: phase });
-  sky.show(scene, { phase, arc, wind });
+  sky.show(scene, { phase, arc, wind, place });
 }
 
 // Before a search, the sky follows the visitor's own clock.
@@ -281,7 +281,7 @@ function showWeather(place, forecast) {
 
   // Wind direction is where it comes from, so a west wind blows to the right.
   const wind = -Math.sin((current.wind_direction_10m * Math.PI) / 180) * current.wind_speed_10m;
-  setSky(scene, phase, arc, wind);
+  setSky(scene, phase, arc, wind, place);
 }
 
 function reset() {
@@ -309,7 +309,8 @@ form.addEventListener("submit", (event) => {
   if (city) lookUp(city);
 });
 
-// ?preview=snow (add &time=night, dawn or dusk) shows one scene without live data.
+// ?preview=snow (add &time=night, dawn or dusk, and &place=tokyo) shows one
+// scene without live data.
 const previews = {
   clear: "Clear",
   partly: "Partly cloudy",
@@ -319,6 +320,14 @@ const previews = {
   rain: "Rain",
   snow: "Snow",
   storm: "Thunderstorm",
+};
+const previewPlaces = {
+  newyork: { id: 5128581, population: 8_804_190 },
+  tokyo: { id: 1850147, population: 9_733_276 },
+  london: { id: 2643743, population: 8_961_989 },
+  paris: { id: 2988507, population: 2_138_551 },
+  dubai: { id: 292223, population: 3_790_000 },
+  bucharest: { id: 683506, population: 1_877_155 },
 };
 const params = new URLSearchParams(location.search);
 const preview = params.get("preview");
@@ -335,7 +344,9 @@ if (Object.hasOwn(previews, preview)) {
       element("p", "place", "Animation preview, not live weather"),
     ),
   );
-  setSky(preview, phase, arcs[phase], 14);
+  const name = params.get("place");
+  const place = Object.hasOwn(previewPlaces, name) ? previewPlaces[name] : undefined;
+  setSky(preview, phase, arcs[phase], 14, place);
 } else {
   showIdle();
 }

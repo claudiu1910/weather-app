@@ -1,4 +1,5 @@
 // The full-screen scene behind the page: sun or moon, landscape and weather.
+// The landscape is a town drawn here, or a skyline from city.js.
 const sky = (() => {
   const canvas = document.getElementById("sky");
   const context = canvas.getContext("2d");
@@ -20,6 +21,20 @@ const sky = (() => {
     snowNight: ["#54658f", "#7b8bb5", "#a3b1d6"],
     golden: ["#8b5c7e", "#573b66", "#2c2145"],
   };
+  // The same for skylines: far buildings, near buildings, ground.
+  const BLOCKS = {
+    clear: ["#a5bcd8", "#6784a8", "#8d9bb0"],
+    partly: ["#a8bdd3", "#6a849f", "#8d9bad"],
+    cloudy: ["#a3aebb", "#6c7a89", "#848e9b"],
+    fog: ["#b3babf", "#8b959c", "#959da3"],
+    drizzle: ["#8d9daf", "#596c80", "#6c7988"],
+    rain: ["#8192a8", "#4d6178", "#5d6b7c"],
+    snow: ["#b4c3da", "#788bab", "#e8eef8"],
+    storm: ["#3a4359", "#262d40", "#1f2534"],
+    night: ["#263563", "#151f45", "#10172f"],
+    snowNight: ["#48598a", "#2b3966", "#8d9cc2"],
+    golden: ["#94628a", "#55386a", "#3b2a4d"],
+  };
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
   let width = 0;
@@ -29,10 +44,16 @@ const sky = (() => {
   let previous = 0;
   let showing = "";
   let snowy = false;
+  let elapsed = 0;
+  // The skyline on screen, the one asked for, and how far the first has risen.
+  // null is the town.
+  let scenery = null;
+  let wanted = null;
+  let lift = 1;
 
   // `view` is eased towards `goal` every frame, so a new city glides in.
   // arc: how far the sun or moon has crossed, 0 to 1. wind: km/h, positive blows right.
-  const view = { arc: 0.4, wind: 0, look: 0, lamps: 0, hills: HILLS.clear.map(rgb) };
+  const view = { arc: 0.4, wind: 0, look: 0, lamps: 0, hills: HILLS.clear.map(rgb), blocks: BLOCKS.clear.map(rgb) };
   const goal = structuredClone(view);
 
   const random = (min, max) => min + Math.random() * (max - min);
@@ -94,11 +115,20 @@ const sky = (() => {
 
   function drawLand() {
     const u = unit();
+    // A changing landscape sinks out of sight and the new one rises.
+    const sink = (1 - lift) ** 3 * height * 0.62;
+    context.globalAlpha = 1;
+    if (scenery) {
+      const { lamps, look, blocks: colors } = view;
+      scenery.draw(context, { width, height, unit: u, colors, lamps, snowy, look, time: elapsed, sink });
+      return;
+    }
+    context.save();
+    context.translate(0, sink);
     const tone = (layer, shade = 1) => `rgb(${view.hills[layer].map((c) => Math.round(c * shade))})`;
     // Houses are lit by the sky by day, and by their windows after dark.
     const lit = (color) => `rgb(${rgb(color).map((c) => Math.round(c * (1 - 0.62 * view.lamps)))})`;
 
-    context.globalAlpha = 1;
     for (let layer = 0; layer < 3; layer++) {
       const shift = view.look * [5, 11, 20][layer];
       context.fillStyle = tone(layer);
@@ -145,6 +175,7 @@ const sky = (() => {
         }
       }
     }
+    context.restore();
   }
 
   // Each effect below returns a function that draws one frame of it.
@@ -502,12 +533,26 @@ const sky = (() => {
 
   function ease(amount) {
     for (const key of ["arc", "wind", "look", "lamps"]) view[key] += (goal[key] - view[key]) * amount;
-    view.hills.forEach((color, layer) => {
-      color.forEach((value, i) => (color[i] = value + (goal.hills[layer][i] - value) * amount));
-    });
+    for (const key of ["hills", "blocks"]) {
+      view[key].forEach((color, layer) => {
+        color.forEach((value, i) => (color[i] = value + (goal[key][layer][i] - value) * amount));
+      });
+    }
+  }
+
+  // Sinks the old landscape, swaps it, then raises the new one.
+  function change(seconds) {
+    if (scenery?.key !== wanted?.key) {
+      lift = Math.max(0, lift - seconds * 2.8);
+      if (lift === 0) scenery = wanted;
+    } else {
+      lift = Math.min(1, lift + seconds * 1.4);
+    }
   }
 
   function paint(seconds) {
+    elapsed += seconds;
+    change(seconds);
     context.clearRect(0, 0, width, height);
     for (const layer of layers) {
       const step = seconds / FADE_SECONDS;
@@ -542,6 +587,8 @@ const sky = (() => {
     frame = 0;
     goal.look = 0;
     ease(1);
+    scenery = wanted;
+    lift = 1;
     layers = layers.filter((layer) => !layer.leaving);
     for (const layer of layers) layer.opacity = 1;
     paint(0);
@@ -574,8 +621,8 @@ const sky = (() => {
   resize();
 
   return {
-    // phase is "day", "night", "dawn" or "dusk".
-    show(scene, { phase, arc, wind }) {
+    // phase is "day", "night", "dawn" or "dusk". place is the city shown, if any.
+    show(scene, { phase, arc, wind, place }) {
       const golden = phase === "dawn" || phase === "dusk";
       let palette = golden ? "golden" : scene;
       if (scene === "storm") palette = "storm";
@@ -586,12 +633,19 @@ const sky = (() => {
         wind,
         lamps: phase !== "day" || scene === "storm" ? 1 : 0,
         hills: HILLS[palette].map(rgb),
+        blocks: BLOCKS[palette].map(rgb),
       });
       snowy = scene === "snow";
 
       const key = `${scene} ${phase}`;
+      const next = cityscape(place);
+      // Keep the one already built if it is the same city.
+      if (next?.key !== wanted?.key) wanted = next;
       // Nothing to glide from on the first scene.
-      if (!showing) ease(1);
+      if (!showing) {
+        ease(1);
+        scenery = wanted;
+      }
       if (key !== showing) {
         showing = key;
         for (const layer of layers) layer.leaving = true;
