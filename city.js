@@ -34,11 +34,7 @@ const cityscape = (() => {
     };
   }
 
-  // Shapes are all drawn clockwise, so that overlapping ones merge.
-  function shape(path, ...points) {
-    points.forEach(([x, y], i) => path[i ? "lineTo" : "moveTo"](x, y));
-    path.closePath();
-  }
+  const { fill, glow, shape } = landmarks;
 
   // One row of buildings, standing on y = 0.
   function row(random, { wide, tall }, unit, width, limit, clearings) {
@@ -92,199 +88,28 @@ const cityscape = (() => {
     return { body, windows, lit, caps };
   }
 
-  // Landmarks stand at x on the ground line y, and are H tall.
-  function glow(g, x, y, radius, color, alpha) {
-    if (alpha < 0.02) return;
-    const gradient = g.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, `rgba(${color},${alpha})`);
-    gradient.addColorStop(1, `rgba(${color},0)`);
-    g.fillStyle = gradient;
-    g.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  // What a landmark needs to know about the light it stands in.
+  function surroundings(lamps, time) {
+    const shade = (color) => css(rgb(color), 1 - 0.55 * lamps);
+    return { lamps, time, shade, tone: (day, night) => (lamps > 0.5 ? night : shade(day)) };
   }
 
-  function fill(g, color, ...points) {
-    const path = new Path2D();
-    shape(path, ...points);
-    g.fillStyle = color;
-    g.fill(path);
+  // Sizes and places a city's landmarks for this width of screen.
+  function arrange(list, width, tallest) {
+    return list.map(([drawing, at, half]) => {
+      // Wide landmarks shrink, and narrow screens push them inwards.
+      const H = Math.min(tallest, (width * 0.48) / half);
+      const room = half * H;
+      return { drawing, H, room, x: Math.min(width - room, Math.max(room, at * width)) };
+    });
   }
 
-  function empireState(g, x, y, H, { lamps, shade }) {
-    const stone = shade("#d2bd98");
-    g.fillStyle = stone;
-    for (const [w, h] of [[0.22, 0.24], [0.15, 0.66], [0.11, 0.76], [0.065, 0.83], [0.035, 0.88]]) {
-      g.fillRect(x - (w * H) / 2, y - h * H, w * H, h * H);
-    }
-    g.fillRect(x - 1.25, y - H, 2.5, H * 0.13);
-    g.fillStyle = "rgba(30,45,75,0.28)";
-    for (const at of [-0.045, -0.015, 0.015, 0.045]) g.fillRect(x + at * H - 1.5, y - H * 0.63, 3, H * 0.58);
-    if (lamps < 0.02) return;
-    g.globalAlpha = lamps;
-    g.fillStyle = "#ffd57a";
-    for (const at of [-0.045, -0.015, 0.015, 0.045]) {
-      for (let up = 0.08; up < 0.62; up += 0.055) g.fillRect(x + at * H - 1.5, y - up * H, 3, 4);
-    }
-    g.fillRect(x - H * 0.055, y - H * 0.76, H * 0.11, H * 0.025);
-    g.fillRect(x - H * 0.032, y - H * 0.83, H * 0.065, H * 0.025);
-    g.globalAlpha = 1;
-    glow(g, x, y - H * 0.8, H * 0.2, "255,213,122", lamps * 0.45);
+  function stand(g, { drawing, H }, x, y, env) {
+    g.save();
+    drawing(g, x, y, H, env);
+    g.restore();
   }
 
-  function liberty(g, x, y, H, { lamps, shade }) {
-    const s = H * 0.62;
-    const copper = shade("#79b8a2");
-    fill(g, shade("#b9ae9c"), [x - s * 0.13, y - s * 0.34], [x + s * 0.13, y - s * 0.34], [x + s * 0.19, y], [x - s * 0.19, y]);
-    fill(g, copper, [x - s * 0.055, y - s * 0.72], [x + s * 0.055, y - s * 0.72], [x + s * 0.11, y - s * 0.33], [x - s * 0.11, y - s * 0.33]);
-    g.fillStyle = copper;
-    g.beginPath();
-    g.arc(x, y - s * 0.77, s * 0.048, 0, TAU);
-    g.fill();
-    for (const lean of [-0.075, -0.038, 0, 0.038, 0.075]) {
-      fill(g, copper, [x + lean * s, y - s * (0.87 - Math.abs(lean) * 0.5)], [x + lean * s * 0.35 + 3, y - s * 0.79], [x + lean * s * 0.35 - 3, y - s * 0.79]);
-    }
-    // The raised arm and its torch.
-    fill(g, copper, [x + s * 0.11, y - s * 0.97], [x + s * 0.15, y - s * 0.96], [x + s * 0.07, y - s * 0.67], [x + s * 0.025, y - s * 0.7]);
-    g.fillRect(x + s * 0.1, y - s * 0.99, s * 0.065, s * 0.025);
-    glow(g, x + s * 0.132, y - s * 1.02, s * 0.14, "255,200,90", lamps * 0.8);
-    fill(g, "#ffc94d", [x + s * 0.132, y - s * 1.07], [x + s * 0.158, y - s * 0.99], [x + s * 0.106, y - s * 0.99]);
-  }
-
-  // Two curved legs that meet high up: the Tokyo and Eiffel towers.
-  function lattice(g, x, y, H, color, spread) {
-    const half = (up) => H * (spread * (1 - up) ** 2.3 + 0.012);
-    g.strokeStyle = color;
-    g.lineCap = "round";
-    for (const side of [-1, 1]) {
-      g.lineWidth = Math.max(2.5, H * 0.016);
-      g.beginPath();
-      for (let up = 0; up <= 0.9; up += 0.05) g.lineTo(x + side * half(up), y - up * H);
-      g.stroke();
-    }
-    g.lineWidth = 1.2;
-    g.beginPath();
-    for (let up = 0; up < 0.84; up += 0.07) {
-      g.moveTo(x - half(up), y - up * H);
-      g.lineTo(x + half(up + 0.07), y - (up + 0.07) * H);
-      g.moveTo(x + half(up), y - up * H);
-      g.lineTo(x - half(up + 0.07), y - (up + 0.07) * H);
-    }
-    g.stroke();
-    g.fillStyle = color;
-    g.fillRect(x - 1.25, y - H, 2.5, H * 0.12);
-    return half;
-  }
-
-  function deck(g, x, y, H, up, half, color) {
-    g.fillStyle = color;
-    g.fillRect(x - half(up) - H * 0.022, y - up * H - H * 0.014, (half(up) + H * 0.022) * 2, H * 0.028);
-  }
-
-  function tokyoTower(g, x, y, H, { lamps, shade }) {
-    const red = lamps > 0.5 ? "#ff8a3d" : shade("#e4573a");
-    glow(g, x, y - H * 0.4, H * 0.42, "255,128,60", lamps * 0.35);
-    const half = lattice(g, x, y, H, red, 0.19);
-    deck(g, x, y, H, 0.42, half, lamps > 0.5 ? "#ffe3a8" : "#f2f4f8");
-    deck(g, x, y, H, 0.68, half, lamps > 0.5 ? "#ffe3a8" : "#f2f4f8");
-  }
-
-  function eiffel(g, x, y, H, { lamps, shade }) {
-    const iron = lamps > 0.5 ? "#ffc65c" : shade("#8c6a55");
-    glow(g, x, y - H * 0.4, H * 0.42, "255,196,90", lamps * 0.38);
-    const half = lattice(g, x, y, H, iron, 0.24);
-    g.lineWidth = 2.5;
-    g.beginPath();
-    g.ellipse(x, y, H * 0.13, H * 0.14, 0, Math.PI, TAU);
-    g.stroke();
-    deck(g, x, y, H, 0.19, half, iron);
-    deck(g, x, y, H, 0.42, half, iron);
-    deck(g, x, y, H, 0.82, half, iron);
-  }
-
-  function bigBen(g, x, y, H, { lamps, shade }) {
-    const stone = lamps > 0.5 ? "#a9854c" : shade("#c3a26a"); // floodlit at night
-    const w = H * 0.12;
-    g.fillStyle = stone;
-    g.fillRect(x - w / 2, y - H * 0.72, w, H * 0.72);
-    g.fillRect(x - w * 0.62, y - H * 0.75, w * 1.24, H * 0.035);
-    fill(g, shade("#5d6f7d"), [x, y - H * 0.92], [x + w * 0.56, y - H * 0.75], [x - w * 0.56, y - H * 0.75]);
-    g.fillStyle = stone;
-    g.fillRect(x - 1, y - H, 2, H * 0.1);
-    // Parliament, beside the tower.
-    g.fillRect(x + w / 2, y - H * 0.19, H * 0.42, H * 0.19);
-    for (let i = 0; i <= 6; i++) {
-      const at = x + w / 2 + (i * H * 0.42) / 6;
-      fill(g, stone, [at, y - H * 0.27], [at + 3, y - H * 0.19], [at - 3, y - H * 0.19]);
-    }
-    g.fillStyle = "rgba(60,40,20,0.3)";
-    for (const at of [-0.25, 0, 0.25]) g.fillRect(x + at * w - 1.5, y - H * 0.57, 3, H * 0.52);
-
-    const face = y - H * 0.655;
-    glow(g, x, face, w * 1.5, "255,226,150", lamps * 0.55);
-    g.fillStyle = lamps > 0.5 ? "#fff0bd" : "#f7f1e2";
-    g.beginPath();
-    g.arc(x, face, w * 0.4, 0, TAU);
-    g.fill();
-    g.strokeStyle = "#3b3226";
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.moveTo(x, face - w * 0.3);
-    g.lineTo(x, face);
-    g.lineTo(x + w * 0.2, face + w * 0.1);
-    g.stroke();
-  }
-
-  function londonEye(g, x, y, H, { lamps, shade, time }) {
-    const radius = H * 0.27;
-    const hub = y - H * 0.33;
-    g.strokeStyle = lamps > 0.5 ? "#a9d4ff" : shade("#eef3fa");
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(x - radius * 0.55, y);
-    g.lineTo(x, hub);
-    g.lineTo(x + radius * 0.55, y);
-    g.stroke();
-    g.beginPath();
-    g.arc(x, hub, radius, 0, TAU);
-    g.stroke();
-    g.lineWidth = 0.8;
-    g.fillStyle = lamps > 0.5 ? "#ffd57a" : shade("#4f6b8f");
-    for (let i = 0; i < 18; i++) {
-      const angle = time * 0.08 + (i * TAU) / 18;
-      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-      g.beginPath();
-      g.moveTo(x, hub);
-      g.lineTo(x + cos * radius, hub + sin * radius);
-      g.stroke();
-      g.beginPath();
-      g.arc(x + cos * (radius + 4), hub + sin * (radius + 4), 3.2, 0, TAU);
-      g.fill();
-    }
-  }
-
-  function burjKhalifa(g, x, y, H, { lamps, shade }) {
-    glow(g, x, y - H * 0.5, H * 0.42, "150,200,255", lamps * 0.35);
-    g.fillStyle = lamps > 0.5 ? "#8fb6e6" : shade("#b9cbe0");
-    for (const [from, to, h] of [[-0.085, 0.085, 0.24], [-0.065, 0.055, 0.44], [-0.04, 0.045, 0.62], [-0.03, 0.022, 0.76], [-0.012, 0.014, 0.88]]) {
-      g.fillRect(x + from * H, y - h * H, (to - from) * H, h * H);
-    }
-    g.fillRect(x - 1, y - H * 1.08, 2, H * 0.22);
-    if (lamps < 0.02) return;
-    g.globalAlpha = lamps;
-    g.fillStyle = "#dff0ff";
-    for (let up = 0.05; up < 0.86; up += 0.04) g.fillRect(x - 1, y - up * H, 2, 3);
-    g.globalAlpha = 1;
-    glow(g, x, y - H * 0.9, H * 0.18, "190,225,255", lamps * 0.5);
-  }
-
-  // Known by the place search's own id, so Paris in Texas gets no Eiffel Tower.
-  // Each entry is [drawing, how far across the screen, half its width].
-  const LANDMARKS = {
-    5128581: [[empireState, 0.17, 0.13], [liberty, 0.86, 0.14]], // New York
-    1850147: [[tokyoTower, 0.83, 0.18]],
-    2643743: [[bigBen, 0.12, 0.3], [londonEye, 0.85, 0.3]], // London
-    2988507: [[eiffel, 0.83, 0.23]], // Paris
-    292223: [[burjKhalifa, 0.17, 0.11]], // Dubai
-  };
   // Vehicles that belong to one city: [colour, share of the traffic, double-decker].
   const LOCAL_TRAFFIC = {
     5128581: ["#ffc31f", 0.45, false], // yellow taxis
@@ -346,24 +171,18 @@ const cityscape = (() => {
     });
   }
 
-  function create(size, id) {
+  function create(size, id, list) {
     const style = STYLES[size];
-    const landmarks = LANDMARKS[id] ?? [];
     let built;
 
     function build(width, height, unit) {
       const random = seeded(id);
       const limit = height * 0.36;
       const tower = Math.min(unit * 2.15, height * 0.42, width * 0.85);
-      // Narrow screens push a landmark inwards rather than cut it off.
-      const placed = landmarks.map(([drawing, at, half]) => {
-        const room = half * tower;
-        return [drawing, Math.min(width - room, Math.max(room, at * width)), room];
-      });
-      const clearings = placed.map(([, x, room]) => [x, room]);
+      const placed = arrange(list, width, tower);
+      const clearings = placed.map(({ x, room }) => [x, room]);
       return {
         key: `${width}x${height}`,
-        tower,
         placed,
         far: row(random, style.far, unit, width, limit, []),
         near: row(random, style.near, unit, width, limit, clearings),
@@ -404,11 +223,8 @@ const cityscape = (() => {
         g.restore();
       }
 
-      for (const [landmark, x] of built.placed) {
-        g.save();
-        landmark(g, x - look * 17, ground, built.tower, { lamps, shade, time });
-        g.restore();
-      }
+      const env = surroundings(lamps, time);
+      for (const item of built.placed) stand(g, item, item.x - look * 17, ground, env);
 
       // Pavement, street lamps, then the road in front of them.
       g.fillStyle = css(colors[2]);
@@ -443,14 +259,34 @@ const cityscape = (() => {
     return { key: `${size} ${id}`, draw };
   }
 
+  // A famous small place keeps the hills, with its landmark standing on them.
+  function hometown(id, list) {
+    // `ground(x)` is where the front hill is at x.
+    function draw(g, { width, height, unit, lamps, look, time, sink, ground }) {
+      const env = surroundings(lamps, time);
+      g.save();
+      g.translate(0, sink);
+      for (const item of arrange(list, width, Math.min(unit * 1.9, height * 0.34))) {
+        // Stand on the lowest bit of hill underneath, so it never floats.
+        const feet = Math.max(ground(item.x - item.room), ground(item.x), ground(item.x + item.room));
+        stand(g, item, item.x - look * 20, feet + 4, env);
+      }
+      g.restore();
+    }
+
+    return { key: `town ${id}`, town: true, draw };
+  }
+
   function sizeOf(population = 0) {
     if (population >= METROPOLIS) return "metropolis";
     return population >= CITY ? "city" : "town";
   }
 
-  // Returns null for a town, which keeps the hills and houses.
+  // Returns null for a plain town, which is just the hills and houses.
   return function (place) {
-    const size = sizeOf(place?.population);
-    return size === "town" ? null : create(size, place.id);
+    const famous = landmarks.at(place?.id);
+    const size = famous?.size ?? sizeOf(place?.population);
+    if (size !== "town") return create(size, place.id, famous?.show ?? []);
+    return famous ? hometown(place.id, famous.show) : null;
   };
 })();

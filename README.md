@@ -27,7 +27,8 @@ Then open http://localhost:8000.
   | 600,000 to 2.5 million (Bucharest) | City blocks and some traffic |
   | Over 2.5 million (New York, Tokyo) | Skyscrapers and busy traffic |
 
-- New York, Tokyo, London, Paris and Dubai also get their landmarks.
+- Famous cities also get their landmarks: Agra, Amsterdam, Athens, Barcelona, Beijing, Berlin, Bucharest, Cairo and Giza, Chicago, Delhi, Dubai, Istanbul, Kuala Lumpur, London, Moscow, New York, Paris, Pisa, Rio de Janeiro, Rome, San Francisco, Seattle, Shanghai, Singapore, Sydney, Tokyo, Toronto and Washington D.C.
+- The hourly forecast scrolls from 12 hours back to 24 hours ahead. Past hours come from the forecast model, not from measurements.
 
 To see a scene without waiting for that weather, add it to the address. `time` can be `day`, `night`, `dawn` or `dusk`:
 
@@ -37,7 +38,7 @@ To see a scene without waiting for that weather, add it to the address. `time` c
 ?preview=clear&time=night&place=tokyo
 ```
 
-`place` can be `newyork`, `tokyo`, `london`, `paris`, `dubai` or `bucharest`.
+`place` is a city name from the list above, in lower case without spaces, such as `rome`, `sanfrancisco` or `rio`.
 
 If your device asks for reduced motion, the scene and icons stay still.
 
@@ -45,7 +46,8 @@ If your device asks for reduced motion, the scene and icons stay still.
 
 - `script.js`: search as you type, and the weather data
 - `sky.js`: the full-screen scene and the town
-- `city.js`: skylines, landmarks and traffic
+- `city.js`: skylines and traffic
+- `landmarks.js`: the landmark drawings and which city gets which
 - `icons.js`: the animated icons
 - `style.css`: layout, sky colours and icon motion
 

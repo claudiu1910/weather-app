@@ -16,6 +16,9 @@ const weatherUrl = (latitude, longitude) =>
     daily: "sunrise,sunset",
     timezone: "auto",
     forecast_days: 2,
+    // The hourly list reaches half a day back, and a day past the current hour.
+    past_hours: 12,
+    forecast_hours: 25,
   });
 
 // Open-Meteo reports WMO weather codes. Each one maps to the name shown on
@@ -224,28 +227,83 @@ function details(current) {
   );
 }
 
-// Six steps of three hours, starting with the next full hour.
+const thisHour = (forecast) => forecast.hourly.time.findLastIndex((hour) => asUtc(hour) <= cityNow(forecast));
+const weekday = (time) => new Date(asUtc(time)).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+
+// Every hour, past and coming, in a strip that scrolls.
 function hourly(forecast) {
   const { time, temperature_2m, weather_code, is_day } = forecast.hourly;
-  const now = cityNow(forecast);
-  const first = time.findIndex((hour) => asUtc(hour) > now);
-  const list = element("ul", "hours panel");
-  list.ariaLabel = "Coming hours";
+  const { current } = forecast;
+  const now = thisHour(forecast);
 
-  for (let i = first; first >= 0 && i < time.length && list.children.length < 6; i += 3) {
-    const [label, scene] = conditionFor(weather_code[i]);
-    list.append(
+  const strip = element("ul", "strip");
+  strip.tabIndex = 0;
+  strip.ariaLabel = "Hour by hour";
+
+  time.forEach((hour, i) => {
+    // "Now" repeats the big reading above, so the two never disagree.
+    const isNow = i === now;
+    const [label, scene] = conditionFor(isNow ? current.weather_code : weather_code[i]);
+    const degrees = isNow ? Math.floor(current.temperature_2m) : Math.round(temperature_2m[i]);
+    const at = hour.slice(11, 16);
+
+    strip.append(
       element(
         "li",
-        "",
-        element("span", "", time[i].slice(11, 16)),
-        weatherIcon(scene, is_day[i] === 1),
+        isNow ? "now" : i < now ? "past" : "",
+        // Midnight shows the day that is starting.
+        element("span", "", isNow ? "Now" : at === "00:00" ? weekday(hour) : at),
+        weatherIcon(scene, (isNow ? current.is_day : is_day[i]) === 1),
         element("span", "visually-hidden", label),
-        element("strong", "", `${Math.round(temperature_2m[i])}°`),
+        element("strong", "", `${degrees}°`),
       ),
     );
-  }
-  return list;
+  });
+
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const arrow = (direction, name, sign) => {
+    const button = element("button", "step", sign);
+    button.type = "button";
+    button.ariaLabel = name;
+    // Moves by almost a stripful, keeping one hour in view.
+    button.addEventListener("click", () => {
+      const left = direction * (strip.clientWidth - strip.firstElementChild.offsetWidth);
+      strip.scrollBy({ left, behavior: calm.matches ? "auto" : "smooth" });
+    });
+    return button;
+  };
+  const back = arrow(-1, "Earlier hours", "‹");
+  const ahead = arrow(1, "Later hours", "›");
+  const sync = () => {
+    back.disabled = strip.scrollLeft < 1;
+    ahead.disabled = strip.scrollLeft > strip.scrollWidth - strip.clientWidth - 1;
+  };
+  strip.addEventListener("scroll", sync, { passive: true });
+  new ResizeObserver(sync).observe(strip);
+
+  // Most mouse wheels only turn up and down, so that moves the hours too.
+  strip.addEventListener(
+    "wheel",
+    (event) => {
+      if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      const turn = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+      const room = turn > 0 ? strip.scrollWidth - strip.clientWidth - strip.scrollLeft : strip.scrollLeft;
+      if (room < 1) return; // At either end, the page scrolls as usual.
+      event.preventDefault();
+      strip.scrollLeft += turn;
+    },
+    { passive: false },
+  );
+
+  return {
+    panel: element("div", "hours panel", back, strip, ahead),
+    // Starts at this hour, with one earlier hour showing. Call once on the page.
+    settle() {
+      const item = strip.children[now];
+      if (item) strip.scrollLeft = item.offsetLeft - item.offsetWidth;
+      sync();
+    },
+  };
 }
 
 function showWeather(place, forecast) {
@@ -257,7 +315,7 @@ function showWeather(place, forecast) {
 
   // "mumb", "mumba" and "mumbai" find the same place. Redraw only when
   // something changes, so the animations don't restart on every letter.
-  const signature = [place.id, label, scene, phase, isDay, temperature].join("|");
+  const signature = [place.id, label, scene, phase, isDay, temperature, thisHour(forecast)].join("|");
   if (signature === onScreen) return;
   onScreen = signature;
 
@@ -266,6 +324,7 @@ function showWeather(place, forecast) {
   clearInterval(clock);
   clock = setInterval(() => (time.textContent = localTime()), 10_000);
 
+  const hours = hourly(forecast);
   main.replaceChildren(
     element(
       "div",
@@ -275,9 +334,10 @@ function showWeather(place, forecast) {
       element("p", "place", [place.name, place.country].filter(Boolean).join(", ")),
       time,
       details(current),
-      hourly(forecast),
+      hours.panel,
     ),
   );
+  hours.settle();
 
   // Wind direction is where it comes from, so a west wind blows to the right.
   const wind = -Math.sin((current.wind_direction_10m * Math.PI) / 180) * current.wind_speed_10m;
@@ -321,14 +381,6 @@ const previews = {
   snow: "Snow",
   storm: "Thunderstorm",
 };
-const previewPlaces = {
-  newyork: { id: 5128581, population: 8_804_190 },
-  tokyo: { id: 1850147, population: 9_733_276 },
-  london: { id: 2643743, population: 8_961_989 },
-  paris: { id: 2988507, population: 2_138_551 },
-  dubai: { id: 292223, population: 3_790_000 },
-  bucharest: { id: 683506, population: 1_877_155 },
-};
 const params = new URLSearchParams(location.search);
 const preview = params.get("preview");
 
@@ -344,9 +396,7 @@ if (Object.hasOwn(previews, preview)) {
       element("p", "place", "Animation preview, not live weather"),
     ),
   );
-  const name = params.get("place");
-  const place = Object.hasOwn(previewPlaces, name) ? previewPlaces[name] : undefined;
-  setSky(preview, phase, arcs[phase], 14, place);
+  setSky(preview, phase, arcs[phase], 14, landmarks.preview(params.get("place")));
 } else {
   showIdle();
 }

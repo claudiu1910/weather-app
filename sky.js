@@ -118,9 +118,10 @@ const sky = (() => {
     // A changing landscape sinks out of sight and the new one rises.
     const sink = (1 - lift) ** 3 * height * 0.62;
     context.globalAlpha = 1;
-    if (scenery) {
-      const { lamps, look, blocks: colors } = view;
-      scenery.draw(context, { width, height, unit: u, colors, lamps, snowy, look, time: elapsed, sink });
+    const { lamps, look, blocks: colors } = view;
+    const state = { width, height, unit: u, colors, lamps, snowy, look, time: elapsed, sink };
+    if (scenery && !scenery.town) {
+      scenery.draw(context, state);
       return;
     }
     context.save();
@@ -176,6 +177,8 @@ const sky = (() => {
       }
     }
     context.restore();
+    // A famous small place adds its landmark to the town.
+    scenery?.draw(context, { ...state, ground: (x) => ridge(2, x + look * 20) });
   }
 
   // Each effect below returns a function that draws one frame of it.

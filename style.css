@@ -225,19 +225,86 @@ main {
 }
 
 .hours {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  display: flex;
   margin: 0.75rem 0 0;
-  padding: 0.6rem 0.25rem;
-  list-style: none;
+  padding: 0.45rem 0.15rem;
   font-size: 0.75rem;
 }
 
-.hours li {
+.strip {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+.strip li {
+  flex: 0 0 calc(100% / 6);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.15rem;
+  padding: 0.15rem 0;
+  border-radius: 12px;
+}
+
+.strip .now {
+  background: var(--panel-edge);
+  font-weight: 600;
+}
+
+/* Hours already gone are faded and keep still. */
+.strip .past {
+  opacity: 0.6;
+}
+
+.strip .past * {
+  animation: none;
+}
+
+.step {
+  flex: none;
+  width: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+
+.step:hover:not(:disabled) {
+  background: var(--panel-edge);
+}
+
+.step:disabled {
+  opacity: 0.2;
+  cursor: default;
+}
+
+.step:focus-visible,
+.strip:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+@media (max-width: 359px) {
+  .strip li {
+    flex-basis: 20%;
+  }
 }
 
 .hours .icon {
