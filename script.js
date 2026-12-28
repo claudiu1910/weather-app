@@ -8,51 +8,46 @@ const geocodeUrl = (city) =>
 const weatherUrl = (latitude, longitude) =>
   `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code,is_day`;
 
-// OpenWeatherMap draws a clear night as a plain dark disc, which looks like
-// a missing image, so that one icon is a crescent drawn here instead.
-const moon = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M58 22a29 29 0 1 0 20 44a24 24 0 0 1-20-44z" fill="#48484a"/></svg>',
-)}`;
-
-const iconUrl = (icon, isDay) => {
-  if (icon === "01" && !isDay) return moon;
-  return `https://openweathermap.org/img/wn/${icon}${isDay ? "d" : "n"}@2x.png`;
-};
-
-// Open-Meteo reports WMO weather codes. Each one maps to a condition name
-// and an OpenWeatherMap icon, the icon set used in the original tutorial.
+// Open-Meteo reports WMO weather codes. Each one maps to the name shown on
+// screen and the animation that goes with it.
 const conditions = {
-  0: ["Clear", "01"],
-  1: ["Clear", "02"],
-  2: ["Clouds", "03"],
-  3: ["Clouds", "04"],
-  45: ["Fog", "50"],
-  48: ["Fog", "50"],
-  51: ["Drizzle", "09"],
-  53: ["Drizzle", "09"],
-  55: ["Drizzle", "09"],
-  56: ["Drizzle", "09"],
-  57: ["Drizzle", "09"],
-  61: ["Rain", "10"],
-  63: ["Rain", "10"],
-  65: ["Rain", "10"],
-  66: ["Rain", "13"],
-  67: ["Rain", "13"],
-  71: ["Snow", "13"],
-  73: ["Snow", "13"],
-  75: ["Snow", "13"],
-  77: ["Snow", "13"],
-  80: ["Rain", "09"],
-  81: ["Rain", "09"],
-  82: ["Rain", "09"],
-  85: ["Snow", "13"],
-  86: ["Snow", "13"],
-  95: ["Thunderstorm", "11"],
-  96: ["Thunderstorm", "11"],
-  99: ["Thunderstorm", "11"],
+  0: ["Clear", "clear"],
+  1: ["Clear", "partly"],
+  2: ["Clouds", "partly"],
+  3: ["Clouds", "cloudy"],
+  45: ["Fog", "fog"],
+  48: ["Fog", "fog"],
+  51: ["Drizzle", "drizzle"],
+  53: ["Drizzle", "drizzle"],
+  55: ["Drizzle", "drizzle"],
+  56: ["Drizzle", "drizzle"],
+  57: ["Drizzle", "drizzle"],
+  61: ["Rain", "rain"],
+  63: ["Rain", "rain"],
+  65: ["Rain", "rain"],
+  66: ["Rain", "rain"],
+  67: ["Rain", "rain"],
+  71: ["Snow", "snow"],
+  73: ["Snow", "snow"],
+  75: ["Snow", "snow"],
+  77: ["Snow", "snow"],
+  80: ["Rain", "rain"],
+  81: ["Rain", "rain"],
+  82: ["Rain", "rain"],
+  85: ["Snow", "snow"],
+  86: ["Snow", "snow"],
+  95: ["Thunderstorm", "storm"],
+  96: ["Thunderstorm", "storm"],
+  99: ["Thunderstorm", "storm"],
 };
+
+const TYPING_PAUSE_MS = 250;
+const CACHE_MS = 10 * 60 * 1000;
+const cache = new Map();
 
 let request;
+let timer;
+let onScreen = "";
 
 async function getJson(url, signal) {
   const response = await fetch(url, { signal });
@@ -60,28 +55,46 @@ async function getJson(url, signal) {
   return response.json();
 }
 
-async function getWeatherByLocation(city) {
+// Answers are kept for ten minutes, so deleting a letter doesn't ask again.
+async function findWeather(city, signal) {
+  const key = city.toLowerCase();
+  const saved = cache.get(key);
+  if (saved && Date.now() - saved.at < CACHE_MS) return saved.found;
+
+  const { results } = await getJson(geocodeUrl(city), signal);
+  const place = results?.[0];
+  let found = null;
+
+  if (place) {
+    const { current } = await getJson(weatherUrl(place.latitude, place.longitude), signal);
+    found = { place, current };
+  }
+
+  cache.set(key, { at: Date.now(), found });
+  return found;
+}
+
+async function lookUp(city) {
   // A newer search cancels the older one, so a slow reply can't overwrite it.
   request?.abort();
   request = new AbortController();
   const { signal } = request;
+  form.classList.add("busy");
 
-  showMessage("Loading…");
+  // While someone is still typing, an older answer may arrive first. Show it if
+  // it found a place, but don't report a failure for text that has moved on.
+  const isCurrent = () => city === search.value.trim();
 
   try {
-    const { results } = await getJson(geocodeUrl(city), signal);
-    const place = results?.[0];
-
-    if (!place) {
-      showMessage(`No place called “${city}” found. Check the spelling, or try the city name on its own.`);
-      return;
-    }
-
-    const { current } = await getJson(weatherUrl(place.latitude, place.longitude), signal);
-    addWeatherToPage(place, current);
+    const found = await findWeather(city, signal);
+    if (found) showWeather(found.place, found.current);
+    else if (isCurrent()) showMessage(`No place matches “${city}”. Check the spelling.`);
   } catch (error) {
-    if (error.name === "AbortError") return;
-    showMessage("Couldn’t get the weather. Check your connection and search again.");
+    if (error.name !== "AbortError" && isCurrent()) {
+      showMessage("Couldn’t get the weather. Check your connection and press Enter to try again.");
+    }
+  } finally {
+    if (request.signal === signal) form.classList.remove("busy");
   }
 }
 
@@ -92,36 +105,89 @@ function element(tag, className, text) {
   return node;
 }
 
-function addWeatherToPage(place, current) {
-  const [condition, icon] = conditions[current.weather_code] ?? ["Unknown", "03"];
+function showWeather(place, current) {
+  const [label, scene] = conditions[current.weather_code] ?? ["Unknown", "cloudy"];
   const temperature = Math.floor(current.temperature_2m);
+  const isDay = current.is_day === 1;
 
+  // "mumb", "mumba" and "mumbai" find the same place. Redraw only when
+  // something changes, so the animations don't restart on every letter.
+  const signature = [place.id, label, scene, isDay, temperature].join("|");
+  if (signature === onScreen) return;
+  onScreen = signature;
+
+  const caption = [place.name, place.country].filter(Boolean).join(", ");
+  showCard(`${temperature}°C`, label, caption, scene, isDay);
+}
+
+function showCard(headline, label, caption, scene, isDay) {
   const heading = element("h2");
-  const images = [0, 1].map(() => {
-    const image = element("img");
-    image.src = iconUrl(icon, current.is_day);
-    image.alt = "";
-    return image;
-  });
-  heading.append(images[0], `${temperature}°C`, images[1]);
+  heading.append(weatherIcon(scene, isDay), headline, weatherIcon(scene, isDay));
 
-  const weather = element("div", "weather");
-  weather.append(
-    heading,
-    element("small", "", condition),
-    element("p", "place", [place.name, place.country].filter(Boolean).join(", ")),
-  );
+  const card = element("div", "weather");
+  card.append(heading, element("small", "", label), element("p", "place", caption));
 
-  main.replaceChildren(weather);
+  main.replaceChildren(card);
+  setSky(scene, isDay);
+}
+
+function setSky(scene, isDay) {
+  if (scene) {
+    Object.assign(document.body.dataset, { scene, time: isDay ? "day" : "night" });
+  } else {
+    delete document.body.dataset.scene;
+    delete document.body.dataset.time;
+  }
+  sky.show(scene, isDay);
 }
 
 function showMessage(text) {
+  onScreen = "";
+  setSky();
   main.replaceChildren(element("p", "message", text));
 }
 
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
+function reset() {
+  request?.abort();
+  form.classList.remove("busy");
+  onScreen = "";
+  setSky();
+  main.replaceChildren();
+}
+
+search.addEventListener("input", () => {
+  clearTimeout(timer);
 
   const city = search.value.trim();
-  if (city) getWeatherByLocation(city);
+  // The place search needs at least two letters.
+  if (city.length < 2) reset();
+  else timer = setTimeout(lookUp, TYPING_PAUSE_MS, city);
 });
+
+// Enter skips the typing pause.
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  clearTimeout(timer);
+
+  const city = search.value.trim();
+  if (city) lookUp(city);
+});
+
+// ?preview=snow (add &time=night) shows one animation without live data.
+const previews = {
+  clear: "Clear",
+  partly: "Partly cloudy",
+  cloudy: "Clouds",
+  fog: "Fog",
+  drizzle: "Drizzle",
+  rain: "Rain",
+  snow: "Snow",
+  storm: "Thunderstorm",
+};
+const params = new URLSearchParams(location.search);
+const preview = params.get("preview");
+
+if (Object.hasOwn(previews, preview)) {
+  const isDay = params.get("time") !== "night";
+  showCard("Preview", previews[preview], "Animation preview, not live weather", preview, isDay);
+}

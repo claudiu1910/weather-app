@@ -9,20 +9,24 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@200;400;600&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
+  <div class="backdrop" aria-hidden="true"><canvas id="sky"></canvas></div>
+
   <h1 class="visually-hidden">Weather app</h1>
 
   <form id="form" role="search">
     <label class="visually-hidden" for="search">City name</label>
-    <input type="text" id="search" placeholder="Search by location" autocomplete="off" enterkeyhint="search">
+    <input type="text" id="search" placeholder="Search by location" autocomplete="off" spellcheck="false" enterkeyhint="search">
   </form>
 
   <main id="main" aria-live="polite"></main>
 
   <footer>Weather data by <a href="https://open-meteo.com/">Open-Meteo</a></footer>
 
-  <script src="script.js"></script>
+  <script src="icons.js?v=2"></script>
+  <script src="sky.js?v=2"></script>
+  <script src="script.js?v=2"></script>
 </body>
 </html>

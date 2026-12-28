@@ -1,8 +1,30 @@
+/* Registered so the background can fade from one sky to the next. */
+@property --sky-top {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fdfffa;
+}
+
+@property --sky-bottom {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fdfffa;
+}
+
 * {
   box-sizing: border-box;
 }
 
 body {
+  --sky-top: #fdfffa;
+  --sky-bottom: #fdfffa;
+  --ink: #000;
+  --muted: #444b57;
+  --cloud: #fff;
+  --cloud-back: #8fa1ba;
+  --drop: #2f7bd3;
+  --flake: #4c86c6;
+
   margin: 0;
   padding: 1rem;
   min-height: 100vh;
@@ -11,23 +33,65 @@ body {
   flex-direction: column;
   align-items: center;
   font-family: "Poppins", sans-serif;
-  color: #000;
-  background: #fdfffa;
+  color: var(--ink);
+  transition: --sky-top 1s ease, --sky-bottom 1s ease, color 0.6s ease;
 }
 
-/* The auto margins here and on the footer keep the search and result centred. */
+body[data-time="night"],
+body[data-scene="storm"] {
+  --ink: #fff;
+  --muted: #dbe1ee;
+  --cloud: #cdd6e6;
+  --cloud-back: #8796b3;
+  --drop: #8cc2ff;
+  --flake: #eef5ff;
+}
+
+body[data-scene="clear"][data-time="day"] { --sky-top: #b5deff; --sky-bottom: #fdf8e8; }
+body[data-scene="partly"][data-time="day"] { --sky-top: #b9dbf8; --sky-bottom: #f3f7f8; }
+body[data-scene="cloudy"][data-time="day"] { --sky-top: #bac7d6; --sky-bottom: #e9edf2; }
+body[data-scene="fog"][data-time="day"] { --sky-top: #c3c9ce; --sky-bottom: #e4e6e6; }
+body[data-scene="drizzle"][data-time="day"] { --sky-top: #acbed2; --sky-bottom: #dfe7ee; }
+body[data-scene="rain"][data-time="day"] { --sky-top: #95abc4; --sky-bottom: #d6e0ea; }
+body[data-scene="snow"][data-time="day"] { --sky-top: #a9bbd4; --sky-bottom: #d3deec; }
+body[data-scene="storm"][data-time="day"] { --sky-top: #333b52; --sky-bottom: #5d6780; }
+
+body[data-scene="clear"][data-time="night"] { --sky-top: #070f29; --sky-bottom: #25365f; }
+body[data-scene="partly"][data-time="night"] { --sky-top: #0e1833; --sky-bottom: #2c3a5e; }
+body[data-scene="cloudy"][data-time="night"] { --sky-top: #192135; --sky-bottom: #38435c; }
+body[data-scene="fog"][data-time="night"] { --sky-top: #272e40; --sky-bottom: #475066; }
+body[data-scene="drizzle"][data-time="night"] { --sky-top: #172036; --sky-bottom: #33405c; }
+body[data-scene="rain"][data-time="night"] { --sky-top: #0f182d; --sky-bottom: #2a3754; }
+body[data-scene="snow"][data-time="night"] { --sky-top: #1a2541; --sky-bottom: #455579; }
+body[data-scene="storm"][data-time="night"] { --sky-top: #0d0f1a; --sky-bottom: #2d3046; }
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(var(--sky-top), var(--sky-bottom));
+}
+
+.backdrop canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The search box stays put, so results appearing never move it while typing. */
 form {
+  position: relative;
   width: min(300px, 100%);
-  margin-top: auto;
+  margin-top: clamp(2rem, 18vh, 11rem);
 }
 
 input {
   width: 100%;
-  padding: 1rem;
+  padding: 1rem 2.75rem 1rem 1rem;
   border: none;
   border-radius: 25px;
   background: #fff;
-  color: inherit;
+  color: #000;
   font-family: inherit;
   font-size: 1rem;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
@@ -38,21 +102,31 @@ input:focus {
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.45);
 }
 
+form.busy::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 8px);
+  right: 1rem;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(0, 0, 0, 0.12);
+  border-top-color: rgba(0, 0, 0, 0.55);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
 .weather {
   text-align: center;
   font-size: 2rem;
+  animation: arrive 0.5s ease both;
 }
 
 .weather h2 {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 0;
-}
-
-.weather img {
-  width: clamp(64px, 22vw, 100px);
-  aspect-ratio: 1;
+  gap: 0.25rem;
+  margin: 1.5rem 0 0;
 }
 
 .weather small {
@@ -62,7 +136,7 @@ input:focus {
 .place,
 .message {
   font-size: 1rem;
-  color: #555;
+  color: var(--muted);
 }
 
 .place {
@@ -79,7 +153,7 @@ footer {
   margin-top: auto;
   padding-top: 2rem;
   font-size: 0.75rem;
-  color: #555;
+  color: var(--muted);
 }
 
 footer a {
@@ -93,4 +167,105 @@ footer a {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Animated icons */
+
+.icon {
+  flex: none;
+  width: clamp(72px, 24vw, 112px);
+  aspect-ratio: 1;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 3px 6px rgba(30, 50, 85, 0.25));
+}
+
+.icon .sun { fill: #f9a91f; stroke: #f9a91f; stroke-width: 5; }
+.icon .sun circle { stroke: none; }
+.icon .moon { fill: #f7e6a1; }
+.icon .twinkle { fill: #fff0ab; }
+.icon .cloud { fill: var(--cloud); }
+.icon .cloud-back { fill: var(--cloud-back); }
+.icon .drop { stroke: var(--drop); stroke-width: 4.5; }
+.icon .drop.small { stroke-width: 3.5; }
+.icon .flake { stroke: var(--flake); stroke-width: 2.5; }
+.icon .mist { stroke: var(--cloud-back); stroke-width: 7; }
+.icon .bolt { fill: #ffca2e; }
+
+.icon .rays { transform-origin: 50px 50px; animation: spin 16s linear infinite; }
+.icon .sun circle { transform-origin: 50px 50px; animation: breathe 4s ease-in-out infinite; }
+.icon .moon { transform-origin: 50px 50px; animation: sway 4s ease-in-out infinite alternate; }
+.icon .twinkle { animation: twinkle 2.4s ease-in-out infinite; }
+.icon .cloud { animation: bob 4s ease-in-out infinite; }
+.icon .cloud-back { animation: drift 5s ease-in-out infinite alternate; }
+.icon .drop { animation: fall 1.05s linear infinite backwards; }
+.icon .drop.small { animation-duration: 1.4s; }
+.icon .flake { transform-box: fill-box; transform-origin: center; animation: float 2.4s linear infinite backwards; }
+.icon .mist { animation: slide 3.6s ease-in-out infinite alternate; }
+.icon .bolt { animation: flash 3.2s ease-in-out infinite; }
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes breathe {
+  50% { transform: scale(1.08); }
+}
+
+@keyframes sway {
+  from { transform: rotate(-9deg); }
+  to { transform: rotate(9deg); }
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 1; }
+}
+
+@keyframes bob {
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes drift {
+  from { transform: translateX(-6px); }
+  to { transform: translateX(6px); }
+}
+
+@keyframes fall {
+  from { opacity: 0; transform: translate(2px, -5px); }
+  30% { opacity: 1; }
+  to { opacity: 0; transform: translate(-6px, 16px); }
+}
+
+@keyframes float {
+  from { opacity: 0; transform: translateY(-5px) rotate(0deg); }
+  25% { opacity: 1; }
+  to { opacity: 0; transform: translateY(17px) rotate(180deg); }
+}
+
+@keyframes slide {
+  from { transform: translateX(-9px); }
+  to { transform: translateX(9px); }
+}
+
+@keyframes flash {
+  0%, 55%, 100% { opacity: 0.55; }
+  60% { opacity: 1; }
+  65% { opacity: 0.45; }
+  70%, 85% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
