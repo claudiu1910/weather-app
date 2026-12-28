@@ -1,0 +1,96 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 1rem;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: "Poppins", sans-serif;
+  color: #000;
+  background: #fdfffa;
+}
+
+/* The auto margins here and on the footer keep the search and result centred. */
+form {
+  width: min(300px, 100%);
+  margin-top: auto;
+}
+
+input {
+  width: 100%;
+  padding: 1rem;
+  border: none;
+  border-radius: 25px;
+  background: #fff;
+  color: inherit;
+  font-family: inherit;
+  font-size: 1rem;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+}
+
+input:focus {
+  outline: none;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.weather {
+  text-align: center;
+  font-size: 2rem;
+}
+
+.weather h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0;
+}
+
+.weather img {
+  width: clamp(64px, 22vw, 100px);
+  aspect-ratio: 1;
+}
+
+.weather small {
+  display: block;
+}
+
+.place,
+.message {
+  font-size: 1rem;
+  color: #555;
+}
+
+.place {
+  margin: 0.5rem 0 0;
+}
+
+.message {
+  max-width: 300px;
+  margin: 1.5rem 0 0;
+  text-align: center;
+}
+
+footer {
+  margin-top: auto;
+  padding-top: 2rem;
+  font-size: 0.75rem;
+  color: #555;
+}
+
+footer a {
+  color: inherit;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
